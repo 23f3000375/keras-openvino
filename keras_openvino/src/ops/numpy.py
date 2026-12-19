@@ -4242,6 +4242,16 @@ def sign(x):
 def signbit(x):
     x = get_ov_output(x)
     x_type = x.get_element_type()
+    # OpenVINO opset16 has no bitcast op, so negative NaNs cannot be detected
+    # from a runtime graph. Read the sign bit directly for Constant inputs.
+    node = x.get_node()
+    if x_type.is_real() and node.get_type_name() == "Constant":
+        data = node.data
+        if x_type == Type.bf16:
+            data = data.view(ml_dtypes.bfloat16)
+        return OpenVINOKerasTensor(
+            ov_opset.constant(np.signbit(data), dtype=Type.boolean).output(0)
+        )
     zero = ov_opset.constant(0, dtype=x_type).output(0)
     is_negative = ov_opset.less(x, zero).output(0)
     if x_type.is_real():
